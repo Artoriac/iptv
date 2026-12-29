@@ -1,0 +1,19 @@
+#EXTM3U url-tvg="https://epgx.net/epg.xml.gz"
+#EXTINF:-1 tvg-id="okko-football" tvg-name="Окко Футбол" tvg-logo="http://epg.one/img/9325.png" group-title="Окко",Окко Футбол
+https://cdn.rostelekom-cdn.sbs/live/WM7xb_-gSfWsMKGL.m3u8
+#EXTINF:-1 tvg-id="okko-sport" tvg-name="Окко Спорт" tvg-logo="http://epg.one/img/7889.png" group-title="Окко",Окко Спорт
+https://cdn.rostelekom-cdn.sbs/live/jWBOvV0PG1UQK4-g.m3u8
+#EXTINF:-1 tvg-id="okko-sport-2" tvg-name="Окко Прайм Спорт" tvg-logo="http://epg.one/img/9324.png" group-title="Окко",Окко Прайм Спорт
+https://cdn.rostelekom-cdn.sbs/live/Ay-_8Gy92G2EkRTU.m3u8
+#EXTINF:-1 tvg-id="match-tv" tvg-name="Матч ТВ" tvg-logo="http://epg.one/img/2051.png" group-title="Матч",Матч ТВ
+https://bl.rutube.ru/livestream/11bbbec75a2ceb8cf446ad16813c6eec/index.m3u8?s=OPWhHjvzFdhW_V7TfzG1TQ&e=2074209261&scheme=https
+#EXTINF:-1 tvg-id="match-premier" tvg-name="Матч! Премьер" tvg-logo="http://epg.one/img/2250.png" group-title="Матч",Матч! Премьер
+https://flussonic.mkpnet.ru/tv-ee3651e1e7ce5cbf/video.m3u8
+#EXTINF:-1 tvg-id="match-football1" tvg-name="Матч! Футбол 1" tvg-logo="http://epg.one/img/2044.png" group-title="Матч",Матч! Футбол 1
+http://217.113.25.19:6333/play/a037/index.m3u8
+#EXTINF:-1 tvg-id="match-football2" tvg-name="Матч! Футбол 2" tvg-logo="http://epg.one/img/1042.png" group-title="Матч",Матч! Футбол 2
+http://217.113.25.19:6333/play/a039/index.m3u8
+#EXTINF:-1 tvg-id="match-football3" tvg-name="Матч! Футбол 3" tvg-logo="http://epg.one/img/2005.png" group-title="Матч",Матч! Футбол 3
+http://176.100.46.245:90/matchfootball3/index.m3u8
+#EXTINF:-1 tvg-id="match-planeta" tvg-name="Матч! Планета" tvg-logo="http://epg.one/img/2043.png" group-title="Матч",Матч! Планета
+https://cdn.rostelekom-cdn.sbs/live/s6r3h91ErGjI6qKh.m3u8
