@@ -1,0 +1,114 @@
+"""Small, anonymous checks of candidate live HLS feeds. No media is saved."""
+from http.client import HTTPException
+import re
+from time import sleep
+from urllib.error import HTTPError
+from urllib.parse import unquote, urljoin, urlsplit
+from urllib.request import build_opener, HTTPRedirectHandler, Request
+
+ERRORS = (OSError, ValueError, HTTPException)
+OK = "Поступают фрагменты видео"
+SLATE = "Нет сигнала"
+UNKNOWN = "Проверка не удалась"
+FROZEN = "Список фрагментов не обновляется"
+BAD_DATA = "Нет доступных видеофрагментов"
+NO_SIGNAL = re.compile(r"(?:^|/)(?:slate|no[-_]?signal|offline|placeholder)(?:[./_-]|$)", re.I)
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def download(url):
+    request = Request(url, headers={"User-Agent": "M3U-sync/2.0"})
+    with build_opener(NoRedirect).open(request, timeout=8) as response:
+        data = response.read(4_000_001)
+        if response.status != 200 or len(data) > 4_000_000:
+            raise ValueError("Unexpected response")
+    return data.decode("utf-8-sig").strip()
+
+
+def origin(url):
+    parts = urlsplit(url)
+    return parts.scheme, parts.netloc
+
+
+def media_list(url):
+    """The caller checks the initial URL. Never follow a variant to another origin."""
+    source = origin(url)
+    for _ in range(2):
+        lines = [line.strip() for line in download(url).splitlines() if line.strip()]
+        if not lines or lines[0] != "#EXTM3U" or "#EXT-X-ENDLIST" in lines:
+            raise ValueError("Expected a live playlist")
+        entries, variants = [], []
+        kind = None
+        for line in lines[1:]:
+            if line.startswith("#EXTINF:"):
+                kind = entries
+            elif line.startswith("#EXT-X-STREAM-INF:"):
+                kind = variants
+            elif not line.startswith("#") and kind is not None:
+                kind.append(urljoin(url, line))
+                kind = None
+        if entries:
+            return entries
+        if not variants or origin(variants[-1]) != source:
+            break
+        url = variants[-1]
+    raise ValueError("No media playlist")
+
+
+def no_signal(segments):
+    # The last few fragments may be valid even when starting up on a slate.
+    return any(NO_SIGNAL.search(unquote(urlsplit(u).path)) for u in segments[-2:])
+
+
+def video_sample(url):
+    # HLS sources in this list use MPEG-TS. Read at most 64 KiB, even if Range
+    # is ignored. Require aligned TS packets and a video PES start, not HTML.
+    req = Request(url, headers={"Range": "bytes=0-65535", "User-Agent": "M3U-sync/2.0"})
+    with build_opener(NoRedirect).open(req, timeout=8) as response:
+        if response.status not in (200, 206):
+            return False
+        return has_video(response.read(65536))
+
+
+def has_video(data):
+    if len(data) < 188 * 3 or data[:188 * 3:188] != b"GGG":
+        return False
+    for pos in range(0, len(data) - 187, 188):
+        packet = data[pos:pos + 188]
+        if packet[0] != 0x47:
+            return False
+        if not packet[1] & 0x40 or not packet[3] & 0x10:
+            continue
+        start = 5 + packet[4] if packet[3] & 0x20 else 4
+        if packet[start:start+3] == b"\x00\x00\x01" and start < 185 and 0xE0 <= packet[start+3] <= 0xEF:
+            return True
+    return False
+
+
+def check_stream(url):
+    try:
+        first = media_list(url)
+        sleep(8)
+        second = media_list(url)
+        if no_signal(second):
+            return SLATE
+        if len(second) < 2:
+            return BAD_DATA
+        # Ignore rotating query parameters when checking for a frozen stream.
+        if urlsplit(first[-1]).path == urlsplit(second[-1]).path:
+            return FROZEN
+        # Do not request untrusted cross-domain segment URLs or follow redirects.
+        for segment in second[-2:]:
+            if origin(segment) != origin(url):
+                return UNKNOWN
+            if not video_sample(segment):
+                return BAD_DATA
+        return OK
+    except HTTPError as exc:
+        return f"HTTP {exc.code}"
+    except ERRORS:
+        return UNKNOWN
