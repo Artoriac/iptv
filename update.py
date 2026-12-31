@@ -126,7 +126,7 @@ def refresh(original, sources, check=check_stream):
         if old not in links:
             for link in sorted(links, key=lambda u: urlsplit(u).netloc != urlsplit(old).netloc)[:4]:
                 try:
-                    if not no_signal(media_list(link)):
+                    if not no_signal(media_list(link)[1]):
                         return link, None
                 except ERRORS:
                     continue

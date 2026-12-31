@@ -34,11 +34,28 @@ def origin(url):
     return parts.scheme, parts.netloc
 
 
+def resolve(url):
+    """Allow one CDN redirect to a regional node, preserving the channel path."""
+    try:
+        return url, download(url)
+    except HTTPError as exc:
+        if exc.code not in (301, 302, 307, 308) or origin(url) != ("https", "cdn.rostelekom-cdn.sbs"):
+            raise
+        target = urlsplit(exc.headers.get("Location", ""))
+        if (target.scheme != "https"
+                or not re.fullmatch(r"[a-z]{2}-[0-9]{2}\.smotret-televizor\.sbs", target.netloc)
+                or target.path != urlsplit(url).path or target.query or target.fragment):
+            raise
+        exc.close()
+        node = target.geturl()
+        return node, download(node)
+
+
 def media_list(url):
     """The caller checks the initial URL. Never follow a variant to another origin."""
-    source = origin(url)
     for _ in range(2):
-        lines = [line.strip() for line in download(url).splitlines() if line.strip()]
+        url, text = resolve(url)
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
         if not lines or lines[0] != "#EXTM3U" or "#EXT-X-ENDLIST" in lines:
             raise ValueError("Expected a live playlist")
         entries, variants = [], []
@@ -52,8 +69,8 @@ def media_list(url):
                 kind.append(urljoin(url, line))
                 kind = None
         if entries:
-            return entries
-        if not variants or origin(variants[-1]) != source:
+            return url, entries
+        if not variants or origin(variants[-1]) != origin(url):
             break
         url = variants[-1]
     raise ValueError("No media playlist")
@@ -84,16 +101,25 @@ def has_video(data):
         if not packet[1] & 0x40 or not packet[3] & 0x10:
             continue
         start = 5 + packet[4] if packet[3] & 0x20 else 4
-        if packet[start:start+3] == b"\x00\x00\x01" and start < 185 and 0xE0 <= packet[start+3] <= 0xEF:
+        if start < 185 and packet[start:start+3] == b"\x00\x00\x01" and 0xE0 <= packet[start+3] <= 0xEF:
             return True
     return False
 
 
 def check_stream(url):
     try:
-        first = media_list(url)
+        try:
+            node, first = media_list(url)
+        except TimeoutError:
+            node, first = media_list(url)
         sleep(8)
-        second = media_list(url)
+        # Reuse the same regional node instead of comparing different feeds.
+        try:
+            node, second = media_list(node)
+        except ERRORS:
+            if no_signal(first):
+                return SLATE
+            raise
         if no_signal(second):
             return SLATE
         if len(second) < 2:
@@ -103,7 +129,7 @@ def check_stream(url):
             return FROZEN
         # Do not request untrusted cross-domain segment URLs or follow redirects.
         for segment in second[-2:]:
-            if origin(segment) != origin(url):
+            if origin(segment) != origin(node):
                 return UNKNOWN
             if not video_sample(segment):
                 return BAD_DATA

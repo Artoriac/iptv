@@ -44,6 +44,22 @@ class SignalTests(unittest.TestCase):
         self.assertEqual(probe("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5\nhttps://example.org/a.m3u8"),
                          (health.UNKNOWN, 0))
 
+    def test_redirect_to_regional_node_and_slate(self):
+        node = URL.replace(update.CDN, "https://fi-06.smotret-televizor.sbs")
+        redirect = health.HTTPError(URL, 302, "Found", {"Location": node}, None)
+        self.assertEqual(probe(redirect, live(40, "slate/nosignal"), live(44, "slate/nosignal")),
+                         (health.SLATE, 0))
+
+    def test_reject_other_hosts_channel_changes_and_query_parameters(self):
+        node = URL.replace(update.CDN, "https://de-08.smotret-televizor.sbs")
+        for bad in (node + "?token=123", node.replace("ExampleURL", "SomeOtherChannel"),
+                    node.replace(".sbs/", ".sbs.example.org/"), node.replace("https:", "http:")):
+            redirect = health.HTTPError(URL, 302, "Found", {"Location": bad}, None)
+            self.assertEqual(probe(redirect), ("HTTP 302", 0))
+
+    def test_timeout_after_no_signal(self):
+        self.assertEqual(probe(live(1, "slate/nosignal"), TimeoutError()), (health.SLATE, 0))
+
     def test_video_packets_only(self):
         header = bytes.fromhex("47 41 00 10 00 00 01 E0")
         self.assertTrue(health.has_video(header.ljust(188, b"0") * 3))
