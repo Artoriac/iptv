@@ -2,7 +2,7 @@
 from http.client import HTTPException
 import re
 from time import sleep
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
@@ -10,6 +10,9 @@ ERRORS = (OSError, ValueError, HTTPException)
 OK = "Поступают фрагменты видео"
 SLATE = "Нет сигнала"
 UNKNOWN = "Проверка не удалась"
+TIMEOUT = "Сервер не ответил вовремя"
+NETWORK = "Ошибка соединения"
+FORMAT = "Не получен список HLS"
 FROZEN = "Список фрагментов не обновляется"
 BAD_DATA = "Нет доступных видеофрагментов"
 NO_SIGNAL = re.compile(r"(?:^|/)(?:slate|no[-_]?signal|offline|placeholder)(?:[./_-]|$)", re.I)
@@ -22,7 +25,9 @@ class NoRedirect(HTTPRedirectHandler):
 
 def download(url):
     request = Request(url, headers={"User-Agent": "M3U-sync/2.0"})
-    with build_opener(NoRedirect).open(request, timeout=8) as response:
+    # A regional node may take longer to start a channel from idle.
+    timeout = 20 if urlsplit(url).netloc.endswith((".smotret-televizor.sbs", ".rostelekom-cdn.sbs")) else 8
+    with build_opener(NoRedirect).open(request, timeout=timeout) as response:
         data = response.read(4_000_001)
         if response.status != 200 or len(data) > 4_000_000:
             raise ValueError("Unexpected response")
@@ -110,7 +115,9 @@ def check_stream(url):
     try:
         try:
             node, first = media_list(url)
-        except TimeoutError:
+        except (URLError, TimeoutError) as exc:
+            if isinstance(exc, HTTPError):
+                raise
             node, first = media_list(url)
         sleep(8)
         # Reuse the same regional node instead of comparing different feeds.
@@ -136,5 +143,11 @@ def check_stream(url):
         return OK
     except HTTPError as exc:
         return f"HTTP {exc.code}"
-    except ERRORS:
-        return UNKNOWN
+    except URLError as exc:
+        return TIMEOUT if isinstance(exc.reason, TimeoutError) else NETWORK
+    except TimeoutError:
+        return TIMEOUT
+    except ValueError:
+        return FORMAT
+    except (OSError, HTTPException):
+        return NETWORK

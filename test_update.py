@@ -31,7 +31,7 @@ class SignalTests(unittest.TestCase):
 
     def test_frozen_and_wrong_type(self):
         self.assertEqual(probe(live(13), live(13)), (health.FROZEN, 0))
-        self.assertEqual(probe("<html>error</html>"), (health.UNKNOWN, 0))
+        self.assertEqual(probe("<html>error</html>"), (health.FORMAT, 0))
         self.assertEqual(probe(live(13), live(14), good=False), (health.BAD_DATA, 1))
 
     def test_variants(self):
@@ -42,7 +42,7 @@ class SignalTests(unittest.TestCase):
         external = live(2).replace("/live/", "https://example.org/other/")
         self.assertEqual(probe(live(1), external), (health.UNKNOWN, 0))
         self.assertEqual(probe("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5\nhttps://example.org/a.m3u8"),
-                         (health.UNKNOWN, 0))
+                         (health.FORMAT, 0))
 
     def test_redirect_to_regional_node_and_slate(self):
         node = URL.replace(update.CDN, "https://fi-06.smotret-televizor.sbs")
@@ -56,6 +56,11 @@ class SignalTests(unittest.TestCase):
                     node.replace(".sbs/", ".sbs.example.org/"), node.replace("https:", "http:")):
             redirect = health.HTTPError(URL, 302, "Found", {"Location": bad}, None)
             self.assertEqual(probe(redirect), ("HTTP 302", 0))
+
+    def test_timeout_is_not_reported_as_a_slate(self):
+        for exc in (TimeoutError(), health.URLError(TimeoutError())):
+            self.assertEqual(probe(exc, exc), (health.TIMEOUT, 0))
+        self.assertEqual(probe(health.URLError("connect failed"), live(4), live(5)), (health.OK, 2))
 
     def test_timeout_after_no_signal(self):
         self.assertEqual(probe(live(1, "slate/nosignal"), TimeoutError()), (health.SLATE, 0))
